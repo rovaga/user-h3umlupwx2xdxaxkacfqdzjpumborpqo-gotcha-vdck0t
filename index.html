@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Splatoon-Style Shooter</title>
+    <title>First Person Shooter</title>
     <style>
         body {
             margin: 0;
@@ -294,22 +294,24 @@
 <body>
     <div id="ui">
         <div id="startScreen">
-            <h1>🎨 PAINT SHOOTER 🎨</h1>
+            <h1>🔫 FIRST PERSON SHOOTER 🔫</h1>
             <button id="startButton">START GAME</button>
         </div>
         <div id="hud">
             <h3>Controls</h3>
             <ul id="controlsList">
                 <li>W/A/S/D - Move</li>
-                <li>Mouse - Aim</li>
-                <li>Left Click - Shoot Paint</li>
+                <li>Mouse - Look Around</li>
+                <li>Left Click - Shoot</li>
+                <li>R - Reload</li>
                 <li>SPACE - Jump</li>
             </ul>
         </div>
         <div id="stats">
             <div>Score: <span id="score">0</span></div>
+            <div>Kills: <span id="kills">0</span></div>
             <div>Enemies: <span id="enemies">0</span></div>
-            <div>Paint Coverage: <span id="coverage">0%</span></div>
+            <div>Ammo: <span id="ammo">30 / 90</span></div>
             <div>Health:</div>
             <div id="healthBar">
                 <div id="healthFill"></div>
