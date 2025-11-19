@@ -218,7 +218,8 @@ function shootPaint() {
     });
     const projectile = new THREE.Mesh(projectileGeometry, projectileMaterial);
     
-    const startPos = player.position.clone();
+    // Shoot from center position (where crosshair points) not offset character position
+    const startPos = gameState.player.position.clone();
     startPos.y += 1;
     projectile.position.copy(startPos);
     
@@ -837,8 +838,9 @@ function animate() {
         gameState.player.velocity.set(0, 0, 0);
     }
 
-    // Update player mesh
+    // Update player mesh (offset to the right to avoid blocking crosshair)
     player.position.copy(gameState.player.position);
+    player.position.x += 0.8; // Offset character to the right
     player.rotation.y = gameState.player.rotation;
 
     // Update enemies
