@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 
+// Mobile detection
+const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || 
+                 (window.innerWidth <= 768 && window.innerHeight > window.innerWidth);
+
 // Game state
 const gameState = {
     player: {
@@ -441,7 +445,7 @@ document.addEventListener('pointerlockchange', () => {
     gameState.pointerLocked = document.pointerLockElement === renderer.domElement;
     const crosshair = document.getElementById('crosshair');
     if (crosshair) {
-        crosshair.style.display = (gameState.gameStarted && gameState.pointerLocked) ? 'block' : 'none';
+        crosshair.style.display = (gameState.gameStarted && (gameState.pointerLocked || isMobile)) ? 'block' : 'none';
     }
 });
 
@@ -452,6 +456,187 @@ document.addEventListener('mousemove', (e) => {
         gameState.camera.rotationX = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, gameState.camera.rotationX));
     }
 });
+
+// Mobile touch controls
+// Touch state
+const touchState = {
+    joystickActive: false,
+    joystickTouchId: null,
+    joystickCenter: { x: 0, y: 0 },
+    joystickOffset: { x: 0, y: 0 },
+    cameraTouchActive: false,
+    cameraTouchId: null,
+    lastCameraTouch: { x: 0, y: 0 }
+};
+
+// Joystick setup
+const joystickContainer = document.getElementById('joystickContainer');
+const joystickKnob = document.getElementById('joystickKnob');
+const joystickBase = document.getElementById('joystickBase');
+
+if (joystickContainer && joystickKnob) {
+    const joystickRect = joystickContainer.getBoundingClientRect();
+    const joystickRadius = joystickRect.width / 2;
+    const knobRadius = 25;
+    const maxDistance = joystickRadius - knobRadius - 10;
+
+    function getJoystickPosition(e) {
+        const rect = joystickContainer.getBoundingClientRect();
+        return {
+            x: e.clientX || e.touches[0].clientX,
+            y: e.clientY || e.touches[0].clientY
+        };
+    }
+
+    function updateJoystickPosition(clientX, clientY) {
+        const rect = joystickContainer.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+        
+        const deltaX = clientX - centerX;
+        const deltaY = clientY - centerY;
+        const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+        
+        if (distance > maxDistance) {
+            const angle = Math.atan2(deltaY, deltaX);
+            touchState.joystickOffset.x = Math.cos(angle) * maxDistance;
+            touchState.joystickOffset.y = Math.sin(angle) * maxDistance;
+        } else {
+            touchState.joystickOffset.x = deltaX;
+            touchState.joystickOffset.y = deltaY;
+        }
+        
+        joystickKnob.style.transform = `translate(calc(-50% + ${touchState.joystickOffset.x}px), calc(-50% + ${touchState.joystickOffset.y}px))`;
+        
+        // Normalize joystick input
+        const normalizedX = touchState.joystickOffset.x / maxDistance;
+        const normalizedY = touchState.joystickOffset.y / maxDistance;
+        
+        // Update game state for movement
+        gameState.keys['KeyW'] = normalizedY < -0.3;
+        gameState.keys['KeyS'] = normalizedY > 0.3;
+        gameState.keys['KeyA'] = normalizedX < -0.3;
+        gameState.keys['KeyD'] = normalizedX > 0.3;
+    }
+
+    function resetJoystick() {
+        touchState.joystickActive = false;
+        touchState.joystickTouchId = null;
+        touchState.joystickOffset = { x: 0, y: 0 };
+        joystickKnob.style.transform = 'translate(-50%, -50%)';
+        gameState.keys['KeyW'] = false;
+        gameState.keys['KeyS'] = false;
+        gameState.keys['KeyA'] = false;
+        gameState.keys['KeyD'] = false;
+    }
+
+    joystickContainer.addEventListener('touchstart', (e) => {
+        if (!gameState.gameStarted) return;
+        e.preventDefault();
+        const touch = e.touches[0];
+        const pos = getJoystickPosition(e);
+        touchState.joystickActive = true;
+        touchState.joystickTouchId = touch.identifier;
+        touchState.joystickCenter = { x: pos.x, y: pos.y };
+        updateJoystickPosition(pos.x, pos.y);
+    });
+
+    joystickContainer.addEventListener('touchmove', (e) => {
+        if (!touchState.joystickActive) return;
+        e.preventDefault();
+        const touch = Array.from(e.touches).find(t => t.identifier === touchState.joystickTouchId);
+        if (touch) {
+            updateJoystickPosition(touch.clientX, touch.clientY);
+        }
+    });
+
+    joystickContainer.addEventListener('touchend', (e) => {
+        if (!touchState.joystickActive) return;
+        const touch = Array.from(e.changedTouches).find(t => t.identifier === touchState.joystickTouchId);
+        if (touch) {
+            resetJoystick();
+        }
+    });
+
+    joystickContainer.addEventListener('touchcancel', () => {
+        resetJoystick();
+    });
+}
+
+// Camera touch area
+const cameraTouchArea = document.getElementById('cameraTouchArea');
+
+if (cameraTouchArea) {
+    cameraTouchArea.addEventListener('touchstart', (e) => {
+        if (!gameState.gameStarted) return;
+        e.preventDefault();
+        const touch = e.touches[0];
+        touchState.cameraTouchActive = true;
+        touchState.cameraTouchId = touch.identifier;
+        touchState.lastCameraTouch = { x: touch.clientX, y: touch.clientY };
+    });
+
+    cameraTouchArea.addEventListener('touchmove', (e) => {
+        if (!touchState.cameraTouchActive || !gameState.gameStarted) return;
+        e.preventDefault();
+        const touch = Array.from(e.touches).find(t => t.identifier === touchState.cameraTouchId);
+        if (touch) {
+            const deltaX = touch.clientX - touchState.lastCameraTouch.x;
+            const deltaY = touch.clientY - touchState.lastCameraTouch.y;
+            
+            gameState.camera.rotationY -= deltaX * 0.003;
+            gameState.camera.rotationX -= deltaY * 0.003;
+            gameState.camera.rotationX = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, gameState.camera.rotationX));
+            
+            touchState.lastCameraTouch = { x: touch.clientX, y: touch.clientY };
+        }
+    });
+
+    cameraTouchArea.addEventListener('touchend', (e) => {
+        const touch = Array.from(e.changedTouches).find(t => t.identifier === touchState.cameraTouchId);
+        if (touch) {
+            touchState.cameraTouchActive = false;
+            touchState.cameraTouchId = null;
+        }
+    });
+
+    cameraTouchArea.addEventListener('touchcancel', () => {
+        touchState.cameraTouchActive = false;
+        touchState.cameraTouchId = null;
+    });
+}
+
+// Action buttons
+const shootButton = document.getElementById('shootButton');
+const jumpButton = document.getElementById('jumpButton');
+
+if (shootButton) {
+    shootButton.addEventListener('touchstart', (e) => {
+        if (!gameState.gameStarted) return;
+        e.preventDefault();
+        isShooting = true;
+    });
+
+    shootButton.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        isShooting = false;
+    });
+
+    shootButton.addEventListener('touchcancel', () => {
+        isShooting = false;
+    });
+}
+
+if (jumpButton) {
+    jumpButton.addEventListener('touchstart', (e) => {
+        if (!gameState.gameStarted) return;
+        e.preventDefault();
+        if (gameState.player.onGround) {
+            gameState.player.velocity.y = gameState.player.jumpForce;
+            gameState.player.onGround = false;
+        }
+    });
+}
 
 // Collision detection
 function checkCollisions() {
@@ -491,7 +676,7 @@ function updateCamera() {
     camera.lookAt(gameState.player.position);
     
     // Update ground marker position
-    if (gameState.gameStarted && gameState.pointerLocked) {
+    if (gameState.gameStarted && (gameState.pointerLocked || isMobile)) {
         const direction = new THREE.Vector3();
         camera.getWorldDirection(direction);
         aimRaycaster.set(camera.position, direction);
@@ -587,10 +772,12 @@ document.getElementById('startButton').addEventListener('click', () => {
     document.getElementById('startScreen').style.display = 'none';
     gameState.gameStarted = true;
     spawnEnemies(5);
-    renderer.domElement.requestPointerLock();
+    if (!isMobile) {
+        renderer.domElement.requestPointerLock();
+    }
     const crosshair = document.getElementById('crosshair');
     if (crosshair) {
-        crosshair.style.display = 'block';
+        crosshair.style.display = (isMobile || gameState.pointerLocked) ? 'block' : 'none';
     }
 });
 
@@ -608,7 +795,7 @@ function animate() {
     const delta = clock.getDelta();
     
     // Shooting
-    if (isShooting && gameState.pointerLocked) {
+    if (isShooting && (gameState.pointerLocked || isMobile)) {
         shootPaint();
     }
     if (shootCooldown > 0) {
@@ -681,6 +868,15 @@ window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Update mobile detection on orientation change
+window.addEventListener('orientationchange', () => {
+    setTimeout(() => {
+        // Force re-evaluation of mobile state
+        const wasMobile = isMobile;
+        // Note: isMobile is const, but the CSS media query will handle the UI visibility
+    }, 100);
 });
 
 // Start game
