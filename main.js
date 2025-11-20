@@ -13,7 +13,11 @@ const gameState = {
         jumpForce: 0.35,
         onGround: false,
         health: 100,
-        maxHealth: 100
+        maxHealth: 100,
+        paintHits: 0,
+        maxPaintHits: 3,
+        isPinkTeam: false,
+        paintSplatters: []
     },
     camera: {
         rotationY: 0,
@@ -200,8 +204,8 @@ class Enemy {
         this.speed = 0.03;
         this.paintHits = 0;
         this.maxPaintHits = 3;
-        this.originalBodyColor = 0xff4444;
-        this.originalHeadColor = 0xcc3333;
+        this.originalBodyColor = 0xff69b4; // Pink
+        this.originalHeadColor = 0xff1493; // Deep pink
         this.shootTimer = 0;
         this.directionChangeTimer = 0;
         this.targetDirection = new THREE.Vector3(
@@ -217,7 +221,7 @@ class Enemy {
         const bodyGeometry = new THREE.CapsuleGeometry(0.4, 1.2, 8, 16);
         const bodyMaterial = new THREE.MeshStandardMaterial({
             color: this.originalBodyColor,
-            emissive: 0xff0000,
+            emissive: 0xff69b4,
             emissiveIntensity: 0.2
         });
         const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
@@ -231,7 +235,7 @@ class Enemy {
         const headGeometry = new THREE.SphereGeometry(0.3, 8, 8);
         const headMaterial = new THREE.MeshStandardMaterial({
             color: this.originalHeadColor,
-            emissive: 0xff0000,
+            emissive: 0xff69b4,
             emissiveIntensity: 0.3
         });
         const head = new THREE.Mesh(headGeometry, headMaterial);
@@ -263,6 +267,37 @@ class Enemy {
     }
     
     update(delta) {
+        // If player is on pink team, don't attack them
+        if (gameState.player.isPinkTeam) {
+            // Just wander around randomly
+            this.directionChangeTimer -= delta;
+            if (this.directionChangeTimer <= 0) {
+                const randomDir = new THREE.Vector3(
+                    (Math.random() - 0.5) * 2,
+                    0,
+                    (Math.random() - 0.5) * 2
+                ).normalize();
+                this.targetDirection.lerp(randomDir, 0.1);
+                this.directionChangeTimer = 2 + Math.random() * 3;
+            }
+            
+            this.position.x += this.targetDirection.x * this.speed;
+            this.position.z += this.targetDirection.z * this.speed;
+            
+            // Keep within bounds
+            const bounds = 40;
+            this.position.x = THREE.MathUtils.clamp(this.position.x, -bounds, bounds);
+            this.position.z = THREE.MathUtils.clamp(this.position.z, -bounds, bounds);
+            
+            this.mesh.position.copy(this.position);
+            this.mesh.rotation.y += 0.01; // Slow rotation
+            
+            // Update paint hits bar
+            const paintPercent = this.paintHits / this.maxPaintHits;
+            this.paintBar.scale.x = paintPercent;
+            return;
+        }
+        
         // AI: Move towards player but keep distance
         const direction = new THREE.Vector3();
         direction.subVectors(gameState.player.position, this.position);
@@ -326,8 +361,8 @@ class Enemy {
         // Create bullet
         const bulletGeometry = new THREE.SphereGeometry(0.1, 8, 8);
         const bulletMaterial = new THREE.MeshStandardMaterial({
-            color: 0xff0000,
-            emissive: 0xff0000,
+            color: 0xff69b4, // Pink
+            emissive: 0xff69b4,
             emissiveIntensity: 1
         });
         const bullet = new THREE.Mesh(bulletGeometry, bulletMaterial);
@@ -463,9 +498,11 @@ function shoot() {
     camera.getWorldDirection(direction);
     
     const paintBallGeometry = new THREE.SphereGeometry(0.08, 8, 8);
+    // Use pink color if player is on pink team, otherwise limegreen
+    const paintColor = gameState.player.isPinkTeam ? 0xff69b4 : 0x32cd32;
     const paintBallMaterial = new THREE.MeshStandardMaterial({
-        color: 0x32cd32, // Limegreen
-        emissive: 0x32cd32,
+        color: paintColor,
+        emissive: paintColor,
         emissiveIntensity: 0.8,
         roughness: 0.3,
         metalness: 0.1
@@ -763,6 +800,100 @@ function updateCamera() {
     weaponHolder.rotation.z = Math.sin(time * 1.5) * 0.02;
 }
 
+// Player visual representation for paint splatters
+let playerVisualGroup = null;
+
+function createPlayerVisual() {
+    if (playerVisualGroup) return playerVisualGroup;
+    
+    playerVisualGroup = new THREE.Group();
+    // Create a simple capsule to represent the player visually
+    const playerGeometry = new THREE.CapsuleGeometry(0.4, 1.6, 8, 16);
+    const playerMaterial = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.1,
+        visible: false // Hidden, only used for paint splatters
+    });
+    const playerMesh = new THREE.Mesh(playerGeometry, playerMaterial);
+    playerMesh.position.y = 1.6;
+    playerVisualGroup.add(playerMesh);
+    scene.add(playerVisualGroup);
+    return playerVisualGroup;
+}
+
+// Function to handle player being hit with paint
+function hitPlayerWithPaint(hitPoint) {
+    if (gameState.player.isPinkTeam) return; // Already converted
+    
+    gameState.player.paintHits++;
+    
+    // Create visual representation if not exists
+    const playerVisual = createPlayerVisual();
+    
+    // Create paint splatter effect
+    const splatterGeometry = new THREE.CircleGeometry(0.2, 8);
+    const splatterMaterial = new THREE.MeshBasicMaterial({
+        color: 0xff69b4, // Pink
+        transparent: true,
+        opacity: 0.9
+    });
+    const splatter = new THREE.Mesh(splatterGeometry, splatterMaterial);
+    
+    // Calculate position relative to player (in local space of playerVisual)
+    const localHitPoint = hitPoint.clone().sub(gameState.player.position);
+    
+    // Randomize splatter position slightly
+    const randomOffset = new THREE.Vector3(
+        (Math.random() - 0.5) * 0.4,
+        (Math.random() - 0.5) * 0.4,
+        (Math.random() - 0.5) * 0.4
+    );
+    splatter.position.copy(localHitPoint).add(randomOffset);
+    
+    // Orient splatter to face outward from player
+    const direction = localHitPoint.clone().normalize();
+    if (direction.length() > 0.01) {
+        splatter.lookAt(splatter.position.clone().add(direction));
+    }
+    
+    playerVisual.add(splatter);
+    gameState.player.paintSplatters.push(splatter);
+    
+    // After 3 hits, convert player to pink team
+    if (gameState.player.paintHits >= gameState.player.maxPaintHits) {
+        convertPlayerToPinkTeam();
+    }
+    
+    updateUI();
+}
+
+// Convert player to pink team
+function convertPlayerToPinkTeam() {
+    gameState.player.isPinkTeam = true;
+    
+    // Change weapon color to pink
+    if (rifleBody && rifleBody.material) {
+        rifleBody.material.color.setHex(0xff69b4);
+    }
+    if (rifleBarrel && rifleBarrel.material) {
+        rifleBarrel.material.color.setHex(0xff1493);
+    }
+    
+    // Change paint ball color to pink
+    // This will be handled in the shoot function
+    
+    // Update all paint splatters to be more visible
+    gameState.player.paintSplatters.forEach(splatter => {
+        if (splatter.material) {
+            splatter.material.opacity = 1.0;
+        }
+    });
+    
+    // Show message or update UI
+    console.log('You have been converted to the Pink Team!');
+}
+
 // Update enemy bullets
 function updateEnemyBullets(delta) {
     if (!gameState.enemyBullets) return;
@@ -783,15 +914,10 @@ function updateEnemyBullets(delta) {
         // Check collision with player
         const distance = bullet.position.distanceTo(gameState.player.position);
         if (distance < 1) {
-            gameState.player.health -= 10;
-            updateUI();
+            // Player hit with pink paint
+            hitPlayerWithPaint(bullet.position.clone());
             scene.remove(bullet);
             gameState.enemyBullets.splice(i, 1);
-            
-            if (gameState.player.health <= 0) {
-                alert('Game Over! Kills: ' + gameState.kills + ' Score: ' + gameState.score);
-                location.reload();
-            }
             continue;
         }
         
@@ -875,10 +1001,19 @@ function updateUI() {
         ammoDisplay.textContent = `${gameState.weapon.ammo} / ${gameState.weapon.reserveAmmo}`;
     }
     
+    // Update health bar to show paint hits instead
     const healthFill = document.getElementById('healthFill');
     if (healthFill) {
-        const healthPercent = Math.max(0, gameState.player.health / gameState.player.maxHealth * 100);
-        healthFill.style.width = healthPercent + '%';
+        if (gameState.player.isPinkTeam) {
+            // Show pink when converted
+            healthFill.style.background = 'linear-gradient(90deg, #ff69b4, #ff1493)';
+            healthFill.style.width = '100%';
+        } else {
+            // Show paint hits progress
+            const paintPercent = (gameState.player.paintHits / gameState.player.maxPaintHits) * 100;
+            healthFill.style.background = 'linear-gradient(90deg, #ff6b9d, #ff8fab)';
+            healthFill.style.width = paintPercent + '%';
+        }
     }
 }
 
@@ -959,6 +1094,11 @@ function animate() {
 
     // Update camera
     updateCamera();
+    
+    // Update player visual position
+    if (playerVisualGroup) {
+        playerVisualGroup.position.copy(gameState.player.position);
+    }
 
     // Spawn more enemies if needed
     if (gameState.enemies.length < 3 && Math.random() < 0.01) {
