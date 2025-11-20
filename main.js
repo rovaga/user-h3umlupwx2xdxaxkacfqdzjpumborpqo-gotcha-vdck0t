@@ -35,7 +35,8 @@ const gameState = {
     score: 0,
     enemies: [],
     gameStarted: false,
-    kills: 0
+    kills: 0,
+    painted: 0
 };
 
 // Scene setup
@@ -197,8 +198,10 @@ class Enemy {
         this.velocity = new THREE.Vector3(0, 0, 0);
         this.rotation = Math.random() * Math.PI * 2;
         this.speed = 0.03;
-        this.health = 50;
-        this.maxHealth = 50;
+        this.paintHits = 0;
+        this.maxPaintHits = 3;
+        this.originalBodyColor = 0xff4444;
+        this.originalHeadColor = 0xcc3333;
         this.shootTimer = 0;
         this.directionChangeTimer = 0;
         this.targetDirection = new THREE.Vector3(
@@ -213,7 +216,7 @@ class Enemy {
         // Body
         const bodyGeometry = new THREE.CapsuleGeometry(0.4, 1.2, 8, 16);
         const bodyMaterial = new THREE.MeshStandardMaterial({
-            color: 0xff4444,
+            color: this.originalBodyColor,
             emissive: 0xff0000,
             emissiveIntensity: 0.2
         });
@@ -221,11 +224,13 @@ class Enemy {
         body.position.y = 1;
         body.castShadow = true;
         enemyGroup.add(body);
+        this.body = body;
+        this.bodyMaterial = bodyMaterial;
         
         // Head
         const headGeometry = new THREE.SphereGeometry(0.3, 8, 8);
         const headMaterial = new THREE.MeshStandardMaterial({
-            color: 0xcc3333,
+            color: this.originalHeadColor,
             emissive: 0xff0000,
             emissiveIntensity: 0.3
         });
@@ -233,18 +238,24 @@ class Enemy {
         head.position.y = 2;
         head.castShadow = true;
         enemyGroup.add(head);
+        this.head = head;
+        this.headMaterial = headMaterial;
         
-        // Health bar
-        const healthBarGeometry = new THREE.PlaneGeometry(0.8, 0.1);
-        const healthBarMaterial = new THREE.MeshBasicMaterial({ 
-            color: 0xff0000,
+        // Paint hits indicator bar
+        const paintBarGeometry = new THREE.PlaneGeometry(0.8, 0.1);
+        const paintBarMaterial = new THREE.MeshBasicMaterial({ 
+            color: 0x32cd32,
             transparent: true,
             opacity: 0.8
         });
-        this.healthBar = new THREE.Mesh(healthBarGeometry, healthBarMaterial);
-        this.healthBar.position.y = 2.5;
-        this.healthBar.rotation.x = -Math.PI / 2;
-        enemyGroup.add(this.healthBar);
+        this.paintBar = new THREE.Mesh(paintBarGeometry, paintBarMaterial);
+        this.paintBar.position.y = 2.5;
+        this.paintBar.rotation.x = -Math.PI / 2;
+        this.paintBar.scale.x = 0;
+        enemyGroup.add(this.paintBar);
+        
+        // Paint splatters array
+        this.paintSplatters = [];
         
         this.mesh = enemyGroup;
         this.mesh.position.copy(this.position);
@@ -294,10 +305,9 @@ class Enemy {
         this.mesh.position.copy(this.position);
         this.mesh.rotation.y = this.rotation;
         
-        // Update health bar
-        const healthPercent = this.health / this.maxHealth;
-        this.healthBar.scale.x = healthPercent;
-        this.healthBar.material.color.setHex(healthPercent > 0.5 ? 0xff0000 : 0xffff00);
+        // Update paint hits bar
+        const paintPercent = this.paintHits / this.maxPaintHits;
+        this.paintBar.scale.x = paintPercent;
         
         // Shooting
         this.shootTimer -= delta;
@@ -338,13 +348,69 @@ class Enemy {
         gameState.enemyBullets.push(bullet);
     }
     
-    takeDamage(amount) {
-        this.health -= amount;
-        if (this.health <= 0) {
-            this.destroy();
-            return true;
+    hitWithPaint(hitPoint) {
+        this.paintHits++;
+        
+        // Create paint splatter effect at hit point
+        const splatterGeometry = new THREE.CircleGeometry(0.15, 8);
+        const splatterMaterial = new THREE.MeshBasicMaterial({
+            color: 0x32cd32,
+            transparent: true,
+            opacity: 0.8
+        });
+        const splatter = new THREE.Mesh(splatterGeometry, splatterMaterial);
+        
+        // Calculate position relative to enemy mesh
+        const localHitPoint = hitPoint.clone().sub(this.position);
+        
+        // Randomize splatter position slightly for visual variety
+        const randomOffset = new THREE.Vector3(
+            (Math.random() - 0.5) * 0.3,
+            (Math.random() - 0.5) * 0.3,
+            (Math.random() - 0.5) * 0.3
+        );
+        splatter.position.copy(localHitPoint).add(randomOffset);
+        
+        // Orient splatter to face outward from enemy
+        const direction = localHitPoint.clone().normalize();
+        splatter.lookAt(splatter.position.clone().add(direction));
+        
+        this.mesh.add(splatter);
+        this.paintSplatters.push(splatter);
+        
+        // Update paint bar
+        const paintPercent = this.paintHits / this.maxPaintHits;
+        this.paintBar.scale.x = paintPercent;
+        
+        // After 3 hits, turn the enemy limegreen
+        if (this.paintHits >= this.maxPaintHits) {
+            this.turnLimegreen();
+            gameState.score += 100;
+            updateUI();
+            return true; // Fully painted
         }
+        
+        updateUI();
         return false;
+    }
+    
+    turnLimegreen() {
+        const limegreen = 0x32cd32;
+        // Change body color
+        this.bodyMaterial.color.setHex(limegreen);
+        this.bodyMaterial.emissive.setHex(limegreen);
+        this.bodyMaterial.emissiveIntensity = 0.3;
+        
+        // Change head color
+        this.headMaterial.color.setHex(limegreen);
+        this.headMaterial.emissive.setHex(limegreen);
+        this.headMaterial.emissiveIntensity = 0.4;
+        
+        // Change all paint splatters to limegreen (they already are)
+        this.paintBar.material.color.setHex(limegreen);
+        
+        // Increment painted count
+        gameState.painted++;
     }
     
     destroy() {
@@ -371,7 +437,7 @@ function spawnEnemies(count = 5) {
     }
 }
 
-// Shooting function
+// Shooting function - Launch paint
 function shoot() {
     const now = Date.now() / 1000;
     if (gameState.weapon.ammo <= 0 || now - gameState.weapon.lastShot < gameState.weapon.fireRate) {
@@ -392,31 +458,34 @@ function shoot() {
     weaponHolder.position.z += 0.1;
     weaponHolder.rotation.x += 0.1;
     
-    // Create projectile
+    // Create paint ball projectile
     const direction = new THREE.Vector3();
     camera.getWorldDirection(direction);
     
-    const bulletGeometry = new THREE.SphereGeometry(0.05, 8, 8);
-    const bulletMaterial = new THREE.MeshBasicMaterial({
-        color: 0x00ffff,
-        emissive: 0x00ffff,
-        emissiveIntensity: 1
+    const paintBallGeometry = new THREE.SphereGeometry(0.08, 8, 8);
+    const paintBallMaterial = new THREE.MeshStandardMaterial({
+        color: 0x32cd32, // Limegreen
+        emissive: 0x32cd32,
+        emissiveIntensity: 0.8,
+        roughness: 0.3,
+        metalness: 0.1
     });
-    const bullet = new THREE.Mesh(bulletGeometry, bulletMaterial);
+    const paintBall = new THREE.Mesh(paintBallGeometry, paintBallMaterial);
     
-    // Position bullet at camera position, slightly forward
-    bullet.position.copy(camera.position);
-    bullet.position.add(direction.multiplyScalar(0.5));
+    // Position paint ball at camera position, slightly forward
+    paintBall.position.copy(camera.position);
+    paintBall.position.add(direction.multiplyScalar(0.5));
     
     // Set velocity in the direction the camera is facing
     const speed = 2.0;
-    bullet.userData = {
+    paintBall.userData = {
         velocity: direction.clone().multiplyScalar(speed),
-        lifetime: 2.0
+        lifetime: 2.0,
+        type: 'paint'
     };
     
-    scene.add(bullet);
-    gameState.playerBullets.push(bullet);
+    scene.add(paintBall);
+    gameState.playerBullets.push(paintBall);
     
     updateUI();
 }
@@ -761,10 +830,10 @@ function updatePlayerBullets(delta) {
             const enemy = gameState.enemies[j];
             const distance = bullet.position.distanceTo(enemy.position);
             if (distance < 1) {
-                const damage = 25;
-                if (enemy.takeDamage(damage)) {
-                    // Enemy killed
-                }
+                // Hit enemy with paint
+                const hitPoint = bullet.position.clone();
+                const fullyPainted = enemy.hitWithPaint(hitPoint);
+                
                 scene.remove(bullet);
                 bullet.geometry.dispose();
                 bullet.material.dispose();
@@ -798,7 +867,7 @@ function updatePlayerBullets(delta) {
 function updateUI() {
     document.getElementById('score').textContent = gameState.score;
     document.getElementById('enemies').textContent = gameState.enemies.length;
-    document.getElementById('kills').textContent = gameState.kills;
+    document.getElementById('kills').textContent = gameState.painted;
     
     // Ammo display
     const ammoDisplay = document.getElementById('ammo');

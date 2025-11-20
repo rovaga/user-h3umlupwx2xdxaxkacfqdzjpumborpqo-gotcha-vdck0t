@@ -259,12 +259,12 @@
         }
 
         #shootButton {
-            background: rgba(255, 0, 0, 0.7);
+            background: rgba(50, 205, 50, 0.7);
             border-color: rgba(255, 255, 255, 0.6);
         }
 
         #shootButton:active {
-            background: rgba(255, 0, 0, 0.9);
+            background: rgba(50, 205, 50, 0.9);
         }
 
         #jumpButton {
@@ -282,7 +282,7 @@
             }
             
             #hud::after {
-                content: "Use joystick to move, touch screen to aim, buttons to shoot/jump";
+                content: "Use joystick to move, touch screen to aim, buttons to launch paint/jump";
                 display: block;
                 margin-top: 10px;
                 font-size: 12px;
@@ -294,7 +294,7 @@
 <body>
     <div id="ui">
         <div id="startScreen">
-            <h1>🔫 FIRST PERSON SHOOTER 🔫</h1>
+            <h1>🎨 PAINTBALL ARENA 🎨</h1>
             <button id="startButton">START GAME</button>
         </div>
         <div id="hud">
@@ -302,16 +302,16 @@
             <ul id="controlsList">
                 <li>W/A/S/D - Move</li>
                 <li>Mouse - Look Around</li>
-                <li>Left Click - Shoot</li>
+                <li>Left Click - Launch Paint</li>
                 <li>R - Reload</li>
                 <li>SPACE - Jump</li>
             </ul>
         </div>
         <div id="stats">
             <div>Score: <span id="score">0</span></div>
-            <div>Kills: <span id="kills">0</span></div>
+            <div>Painted: <span id="kills">0</span></div>
             <div>Enemies: <span id="enemies">0</span></div>
-            <div>Ammo: <span id="ammo">30 / 90</span></div>
+            <div>Paint Balls: <span id="ammo">30 / 90</span></div>
             <div>Health:</div>
             <div id="healthBar">
                 <div id="healthFill"></div>
@@ -327,7 +327,7 @@
             </div>
         </div>
         <div id="actionButtons">
-            <button id="shootButton" class="actionButton">🔫</button>
+            <button id="shootButton" class="actionButton">🎨</button>
             <button id="jumpButton" class="actionButton">⬆</button>
         </div>
     </div>
