@@ -204,8 +204,8 @@ class Enemy {
         this.speed = 0.03;
         this.paintHits = 0;
         this.maxPaintHits = 3;
-        this.originalBodyColor = 0xff69b4; // Pink
-        this.originalHeadColor = 0xff1493; // Deep pink
+        this.originalBodyColor = 0x32cd32; // Green (green team)
+        this.originalHeadColor = 0x228b22; // Dark green
         this.shootTimer = 0;
         this.directionChangeTimer = 0;
         this.targetDirection = new THREE.Vector3(
@@ -221,7 +221,7 @@ class Enemy {
         const bodyGeometry = new THREE.CapsuleGeometry(0.4, 1.2, 8, 16);
         const bodyMaterial = new THREE.MeshStandardMaterial({
             color: this.originalBodyColor,
-            emissive: 0xff69b4,
+            emissive: 0x32cd32,
             emissiveIntensity: 0.2
         });
         const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
@@ -235,7 +235,7 @@ class Enemy {
         const headGeometry = new THREE.SphereGeometry(0.3, 8, 8);
         const headMaterial = new THREE.MeshStandardMaterial({
             color: this.originalHeadColor,
-            emissive: 0xff69b4,
+            emissive: 0x32cd32,
             emissiveIntensity: 0.3
         });
         const head = new THREE.Mesh(headGeometry, headMaterial);
@@ -267,8 +267,8 @@ class Enemy {
     }
     
     update(delta) {
-        // If player is on pink team, don't attack them
-        if (gameState.player.isPinkTeam) {
+        // If player is NOT on pink team, don't attack them (green team doesn't attack green team)
+        if (!gameState.player.isPinkTeam) {
             // Just wander around randomly
             this.directionChangeTimer -= delta;
             if (this.directionChangeTimer <= 0) {
@@ -298,7 +298,7 @@ class Enemy {
             return;
         }
         
-        // AI: Move towards player but keep distance
+        // AI: Green team attacks pink team player - Move towards player but keep distance
         const direction = new THREE.Vector3();
         direction.subVectors(gameState.player.position, this.position);
         const distance = direction.length();
@@ -358,10 +358,10 @@ class Enemy {
         direction.y = 0;
         direction.normalize();
         
-        // Create bullet
+        // Create bullet - green team shoots pink paint to convert enemies
         const bulletGeometry = new THREE.SphereGeometry(0.1, 8, 8);
         const bulletMaterial = new THREE.MeshStandardMaterial({
-            color: 0xff69b4, // Pink
+            color: 0xff69b4, // Pink paint (green team shoots pink to convert)
             emissive: 0xff69b4,
             emissiveIntensity: 1
         });
@@ -475,11 +475,11 @@ function spawnEnemies(count = 5) {
 // Shooting function - Launch paint
 function shoot() {
     const now = Date.now() / 1000;
-    if (gameState.weapon.ammo <= 0 || now - gameState.weapon.lastShot < gameState.weapon.fireRate) {
+    // Infinite ammo - only check fire rate
+    if (now - gameState.weapon.lastShot < gameState.weapon.fireRate) {
         return;
     }
     
-    gameState.weapon.ammo--;
     gameState.weapon.lastShot = now;
     gameState.weapon.targetRecoil += 0.05;
     
@@ -995,24 +995,24 @@ function updateUI() {
     document.getElementById('enemies').textContent = gameState.enemies.length;
     document.getElementById('kills').textContent = gameState.painted;
     
-    // Ammo display
+    // Ammo display - infinite
     const ammoDisplay = document.getElementById('ammo');
     if (ammoDisplay) {
-        ammoDisplay.textContent = `${gameState.weapon.ammo} / ${gameState.weapon.reserveAmmo}`;
+        ammoDisplay.textContent = '∞';
     }
     
-    // Update health bar to show paint hits instead
+    // Update team bar to show paint hits instead
     const healthFill = document.getElementById('healthFill');
     if (healthFill) {
         if (gameState.player.isPinkTeam) {
-            // Show pink when converted
+            // Show pink when converted to pink team
             healthFill.style.background = 'linear-gradient(90deg, #ff69b4, #ff1493)';
             healthFill.style.width = '100%';
         } else {
-            // Show paint hits progress
+            // Show green team bar depleting as pink paint hits accumulate
             const paintPercent = (gameState.player.paintHits / gameState.player.maxPaintHits) * 100;
-            healthFill.style.background = 'linear-gradient(90deg, #ff6b9d, #ff8fab)';
-            healthFill.style.width = paintPercent + '%';
+            healthFill.style.background = 'linear-gradient(90deg, #32cd32, #228b22)';
+            healthFill.style.width = (100 - paintPercent) + '%';
         }
     }
 }
