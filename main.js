@@ -357,6 +357,8 @@ class Enemy {
 
 // Initialize enemy bullets array
 gameState.enemyBullets = [];
+// Initialize player bullets array
+gameState.playerBullets = [];
 
 // Create enemies
 function spawnEnemies(count = 5) {
@@ -390,49 +392,31 @@ function shoot() {
     weaponHolder.position.z += 0.1;
     weaponHolder.rotation.x += 0.1;
     
-    // Raycast from camera
-    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
-    const intersects = raycaster.intersectObjects(
-        gameState.enemies.map(e => e.mesh),
-        true
-    );
-    
-    if (intersects.length > 0) {
-        const hitObject = intersects[0].object;
-        const enemy = gameState.enemies.find(e => 
-            e.mesh === hitObject || e.mesh.children.includes(hitObject)
-        );
-        
-        if (enemy) {
-            const damage = 25;
-            if (enemy.takeDamage(damage)) {
-                // Enemy killed
-            }
-        }
-    }
-    
-    // Create bullet tracer
-    const tracerGeometry = new THREE.CylinderGeometry(0.02, 0.02, 5, 4);
-    const tracerMaterial = new THREE.MeshBasicMaterial({
-        color: 0x00ffff,
-        transparent: true,
-        opacity: 0.8
-    });
-    const tracer = new THREE.Mesh(tracerGeometry, tracerMaterial);
-    tracer.rotation.z = Math.PI / 2;
-    
+    // Create projectile
     const direction = new THREE.Vector3();
     camera.getWorldDirection(direction);
-    tracer.position.copy(camera.position);
-    tracer.position.add(direction.multiplyScalar(2));
-    tracer.lookAt(camera.position.clone().add(direction.multiplyScalar(10)));
     
-    scene.add(tracer);
-    setTimeout(() => {
-        scene.remove(tracer);
-        tracer.geometry.dispose();
-        tracer.material.dispose();
-    }, 100);
+    const bulletGeometry = new THREE.SphereGeometry(0.05, 8, 8);
+    const bulletMaterial = new THREE.MeshBasicMaterial({
+        color: 0x00ffff,
+        emissive: 0x00ffff,
+        emissiveIntensity: 1
+    });
+    const bullet = new THREE.Mesh(bulletGeometry, bulletMaterial);
+    
+    // Position bullet at camera position, slightly forward
+    bullet.position.copy(camera.position);
+    bullet.position.add(direction.multiplyScalar(0.5));
+    
+    // Set velocity in the direction the camera is facing
+    const speed = 2.0;
+    bullet.userData = {
+        velocity: direction.clone().multiplyScalar(speed),
+        lifetime: 2.0
+    };
+    
+    scene.add(bullet);
+    gameState.playerBullets.push(bullet);
     
     updateUI();
 }
@@ -751,6 +735,65 @@ function updateEnemyBullets(delta) {
     }
 }
 
+// Update player bullets
+function updatePlayerBullets(delta) {
+    if (!gameState.playerBullets) return;
+    
+    for (let i = gameState.playerBullets.length - 1; i >= 0; i--) {
+        const bullet = gameState.playerBullets[i];
+        const data = bullet.userData;
+        
+        // Move bullet forward
+        bullet.position.add(data.velocity.clone().multiplyScalar(delta * 60));
+        
+        // Decrease lifetime
+        data.lifetime -= delta;
+        if (data.lifetime <= 0) {
+            scene.remove(bullet);
+            bullet.geometry.dispose();
+            bullet.material.dispose();
+            gameState.playerBullets.splice(i, 1);
+            continue;
+        }
+        
+        // Check collision with enemies
+        for (let j = 0; j < gameState.enemies.length; j++) {
+            const enemy = gameState.enemies[j];
+            const distance = bullet.position.distanceTo(enemy.position);
+            if (distance < 1) {
+                const damage = 25;
+                if (enemy.takeDamage(damage)) {
+                    // Enemy killed
+                }
+                scene.remove(bullet);
+                bullet.geometry.dispose();
+                bullet.material.dispose();
+                gameState.playerBullets.splice(i, 1);
+                break;
+            }
+        }
+        
+        // Check collision with ground
+        if (bullet.position.y <= 0.5) {
+            scene.remove(bullet);
+            bullet.geometry.dispose();
+            bullet.material.dispose();
+            gameState.playerBullets.splice(i, 1);
+            continue;
+        }
+        
+        // Check if bullet went too far
+        const distanceFromPlayer = bullet.position.distanceTo(gameState.player.position);
+        if (distanceFromPlayer > 100) {
+            scene.remove(bullet);
+            bullet.geometry.dispose();
+            bullet.material.dispose();
+            gameState.playerBullets.splice(i, 1);
+            continue;
+        }
+    }
+}
+
 // Update UI
 function updateUI() {
     document.getElementById('score').textContent = gameState.score;
@@ -841,6 +884,9 @@ function animate() {
 
     // Update enemy bullets
     updateEnemyBullets(delta);
+
+    // Update player bullets
+    updatePlayerBullets(delta);
 
     // Update camera
     updateCamera();
