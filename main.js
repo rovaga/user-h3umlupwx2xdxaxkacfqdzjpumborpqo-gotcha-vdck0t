@@ -461,6 +461,90 @@ gameState.enemyBullets = [];
 // Initialize player bullets array
 gameState.playerBullets = [];
 
+// Team Member class for minimap
+class TeamMember {
+    constructor(x, z, isPink, isPlayer = false) {
+        this.position = new THREE.Vector3(x, 1, z);
+        this.isPink = isPink;
+        this.isPlayer = isPlayer;
+        this.velocity = new THREE.Vector3(0, 0, 0);
+        this.speed = 0.02;
+        this.directionChangeTimer = 0;
+        this.targetDirection = new THREE.Vector3(
+            (Math.random() - 0.5) * 2,
+            0,
+            (Math.random() - 0.5) * 2
+        ).normalize();
+        
+        // Create minimap element
+        this.minimapElement = document.createElement('div');
+        this.minimapElement.className = `team-member ${isPink ? 'pink' : 'green'}`;
+        if (isPlayer) {
+            this.minimapElement.classList.add('player');
+        }
+        const minimapCanvas = document.getElementById('minimapCanvas');
+        if (minimapCanvas) {
+            minimapCanvas.appendChild(this.minimapElement);
+        }
+    }
+    
+    update(delta) {
+        // Only move if not the player (player is controlled by user)
+        if (!this.isPlayer) {
+            // Wander around randomly
+            this.directionChangeTimer -= delta;
+            if (this.directionChangeTimer <= 0) {
+                const randomDir = new THREE.Vector3(
+                    (Math.random() - 0.5) * 2,
+                    0,
+                    (Math.random() - 0.5) * 2
+                ).normalize();
+                this.targetDirection.lerp(randomDir, 0.1);
+                this.directionChangeTimer = 2 + Math.random() * 3;
+            }
+            
+            this.position.x += this.targetDirection.x * this.speed;
+            this.position.z += this.targetDirection.z * this.speed;
+            
+            // Keep within bounds
+            const bounds = 40;
+            this.position.x = THREE.MathUtils.clamp(this.position.x, -bounds, bounds);
+            this.position.z = THREE.MathUtils.clamp(this.position.z, -bounds, bounds);
+        }
+        
+        // Update minimap position
+        this.updateMinimapPosition();
+    }
+    
+    updateMinimapPosition() {
+        if (!this.minimapElement) return;
+        
+        // Map world coordinates to minimap coordinates
+        // World bounds: -40 to 40 (80 units total)
+        // Minimap size: 200px
+        const worldBounds = 40;
+        const minimapSize = 200;
+        
+        const normalizedX = (this.position.x + worldBounds) / (worldBounds * 2);
+        const normalizedZ = (this.position.z + worldBounds) / (worldBounds * 2);
+        
+        const x = normalizedX * minimapSize;
+        const y = normalizedZ * minimapSize;
+        
+        this.minimapElement.style.left = `${x}px`;
+        this.minimapElement.style.top = `${y}px`;
+    }
+    
+    destroy() {
+        if (this.minimapElement && this.minimapElement.parentNode) {
+            this.minimapElement.parentNode.removeChild(this.minimapElement);
+        }
+    }
+}
+
+// Initialize team members array
+gameState.teamMembers = [];
+
 // Create enemies
 function spawnEnemies(count = 5) {
     for (let i = 0; i < count; i++) {
@@ -469,6 +553,32 @@ function spawnEnemies(count = 5) {
         const x = Math.cos(angle) * distance;
         const z = Math.sin(angle) * distance;
         gameState.enemies.push(new Enemy(x, z));
+    }
+}
+
+// Create team members
+function spawnTeamMembers() {
+    // Create player team member (green, isPlayer = true)
+    const playerMember = new TeamMember(0, 0, false, true);
+    gameState.teamMembers.push(playerMember);
+    gameState.playerTeamMember = playerMember; // Store reference to player's team member
+    
+    // Create 2 green team members
+    for (let i = 0; i < 2; i++) {
+        const angle = (Math.PI * 2 / 2) * i;
+        const distance = 8 + Math.random() * 5;
+        const x = Math.cos(angle) * distance;
+        const z = Math.sin(angle) * distance;
+        gameState.teamMembers.push(new TeamMember(x, z, false, false));
+    }
+    
+    // Create 3 pink team members
+    for (let i = 0; i < 3; i++) {
+        const angle = (Math.PI * 2 / 3) * i + Math.PI; // Spread them on opposite side
+        const distance = 12 + Math.random() * 8;
+        const x = Math.cos(angle) * distance;
+        const z = Math.sin(angle) * distance;
+        gameState.teamMembers.push(new TeamMember(x, z, true, false));
     }
 }
 
@@ -1022,6 +1132,7 @@ document.getElementById('startButton').addEventListener('click', () => {
     document.getElementById('startScreen').style.display = 'none';
     gameState.gameStarted = true;
     spawnEnemies(5);
+    spawnTeamMembers();
     if (!isMobile) {
         renderer.domElement.requestPointerLock();
     }
@@ -1091,6 +1202,22 @@ function animate() {
 
     // Update player bullets
     updatePlayerBullets(delta);
+
+    // Update team members
+    if (gameState.teamMembers) {
+        // Update player's team member position to match player
+        if (gameState.playerTeamMember) {
+            gameState.playerTeamMember.position.copy(gameState.player.position);
+            gameState.playerTeamMember.updateMinimapPosition();
+        }
+        
+        // Update other team members
+        gameState.teamMembers.forEach(member => {
+            if (!member.isPlayer) {
+                member.update(delta);
+            }
+        });
+    }
 
     // Update camera
     updateCamera();
