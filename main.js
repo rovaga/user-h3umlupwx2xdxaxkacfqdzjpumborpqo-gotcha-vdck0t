@@ -197,15 +197,16 @@ const raycaster = new THREE.Raycaster();
 
 // Enemy class
 class Enemy {
-    constructor(x, z) {
+    constructor(x, z, isPink = false) {
         this.position = new THREE.Vector3(x, 1, z);
         this.velocity = new THREE.Vector3(0, 0, 0);
         this.rotation = Math.random() * Math.PI * 2;
         this.speed = 0.03;
         this.paintHits = 0;
         this.maxPaintHits = 3;
-        this.originalBodyColor = 0x32cd32; // Green (green team)
-        this.originalHeadColor = 0x228b22; // Dark green
+        this.isPink = isPink;
+        this.originalBodyColor = isPink ? 0xff69b4 : 0x32cd32; // Pink or Green
+        this.originalHeadColor = isPink ? 0xff1493 : 0x228b22; // Dark pink or Dark green
         this.shootTimer = 0;
         this.directionChangeTimer = 0;
         this.targetDirection = new THREE.Vector3(
@@ -221,7 +222,7 @@ class Enemy {
         const bodyGeometry = new THREE.CapsuleGeometry(0.4, 1.2, 8, 16);
         const bodyMaterial = new THREE.MeshStandardMaterial({
             color: this.originalBodyColor,
-            emissive: 0x32cd32,
+            emissive: this.originalBodyColor,
             emissiveIntensity: 0.2
         });
         const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
@@ -235,7 +236,7 @@ class Enemy {
         const headGeometry = new THREE.SphereGeometry(0.3, 8, 8);
         const headMaterial = new THREE.MeshStandardMaterial({
             color: this.originalHeadColor,
-            emissive: 0x32cd32,
+            emissive: this.originalBodyColor,
             emissiveIntensity: 0.3
         });
         const head = new THREE.Mesh(headGeometry, headMaterial);
@@ -248,7 +249,7 @@ class Enemy {
         // Paint hits indicator bar
         const paintBarGeometry = new THREE.PlaneGeometry(0.8, 0.1);
         const paintBarMaterial = new THREE.MeshBasicMaterial({ 
-            color: 0x32cd32,
+            color: this.originalBodyColor,
             transparent: true,
             opacity: 0.8
         });
@@ -267,8 +268,12 @@ class Enemy {
     }
     
     update(delta) {
-        // If player is NOT on pink team, don't attack them (green team doesn't attack green team)
-        if (!gameState.player.isPinkTeam) {
+        // Pink team enemies attack green team player, green team enemies attack pink team player
+        // If enemy is pink and player is green, or enemy is green and player is pink, attack
+        const shouldAttack = (this.isPink && !gameState.player.isPinkTeam) || 
+                            (!this.isPink && gameState.player.isPinkTeam);
+        
+        if (!shouldAttack) {
             // Just wander around randomly
             this.directionChangeTimer -= delta;
             if (this.directionChangeTimer <= 0) {
@@ -358,11 +363,12 @@ class Enemy {
         direction.y = 0;
         direction.normalize();
         
-        // Create bullet - green team shoots pink paint to convert enemies
+        // Create bullet - pink team shoots green paint, green team shoots pink paint
         const bulletGeometry = new THREE.SphereGeometry(0.1, 8, 8);
+        const bulletColor = this.isPink ? 0x32cd32 : 0xff69b4; // Pink shoots green, green shoots pink
         const bulletMaterial = new THREE.MeshStandardMaterial({
-            color: 0xff69b4, // Pink paint (green team shoots pink to convert)
-            emissive: 0xff69b4,
+            color: bulletColor,
+            emissive: bulletColor,
             emissiveIntensity: 1
         });
         const bullet = new THREE.Mesh(bulletGeometry, bulletMaterial);
@@ -383,13 +389,15 @@ class Enemy {
         gameState.enemyBullets.push(bullet);
     }
     
-    hitWithPaint(hitPoint) {
+    hitWithPaint(hitPoint, paintColor = null) {
         this.paintHits++;
         
         // Create paint splatter effect at hit point
         const splatterGeometry = new THREE.CircleGeometry(0.15, 8);
+        // Use the paint color that hit them, or default to opposite team color
+        const splatterColor = paintColor || (this.isPink ? 0x32cd32 : 0xff69b4);
         const splatterMaterial = new THREE.MeshBasicMaterial({
-            color: 0x32cd32,
+            color: splatterColor,
             transparent: true,
             opacity: 0.8
         });
@@ -417,9 +425,13 @@ class Enemy {
         const paintPercent = this.paintHits / this.maxPaintHits;
         this.paintBar.scale.x = paintPercent;
         
-        // After 3 hits, turn the enemy limegreen
+        // After 3 hits, convert enemy to opposite team
         if (this.paintHits >= this.maxPaintHits) {
-            this.turnLimegreen();
+            if (this.isPink) {
+                this.turnGreen();
+            } else {
+                this.turnLimegreen();
+            }
             gameState.score += 100;
             updateUI();
             return true; // Fully painted
@@ -443,6 +455,33 @@ class Enemy {
         
         // Change all paint splatters to limegreen (they already are)
         this.paintBar.material.color.setHex(limegreen);
+        
+        // Increment painted count
+        gameState.painted++;
+    }
+    
+    turnGreen() {
+        // Convert pink enemy to green team
+        this.isPink = false;
+        const green = 0x32cd32;
+        const darkGreen = 0x228b22;
+        
+        // Change body color
+        this.bodyMaterial.color.setHex(green);
+        this.bodyMaterial.emissive.setHex(green);
+        this.bodyMaterial.emissiveIntensity = 0.3;
+        
+        // Change head color
+        this.headMaterial.color.setHex(darkGreen);
+        this.headMaterial.emissive.setHex(green);
+        this.headMaterial.emissiveIntensity = 0.4;
+        
+        // Change paint bar
+        this.paintBar.material.color.setHex(green);
+        
+        // Update original colors
+        this.originalBodyColor = green;
+        this.originalHeadColor = darkGreen;
         
         // Increment painted count
         gameState.painted++;
@@ -547,12 +586,14 @@ gameState.teamMembers = [];
 
 // Create enemies
 function spawnEnemies(count = 5) {
+    const pinkCount = Math.floor(count / 2); // Half pink, half green
     for (let i = 0; i < count; i++) {
         const angle = (Math.PI * 2 / count) * i;
         const distance = 15 + Math.random() * 10;
         const x = Math.cos(angle) * distance;
         const z = Math.sin(angle) * distance;
-        gameState.enemies.push(new Enemy(x, z));
+        const isPink = i < pinkCount; // First half are pink
+        gameState.enemies.push(new Enemy(x, z, isPink));
     }
 }
 
@@ -1066,9 +1107,10 @@ function updatePlayerBullets(delta) {
             const enemy = gameState.enemies[j];
             const distance = bullet.position.distanceTo(enemy.position);
             if (distance < 1) {
-                // Hit enemy with paint
+                // Hit enemy with paint - get paint color from bullet material
                 const hitPoint = bullet.position.clone();
-                const fullyPainted = enemy.hitWithPaint(hitPoint);
+                const paintColor = bullet.material.color.getHex();
+                const fullyPainted = enemy.hitWithPaint(hitPoint, paintColor);
                 
                 scene.remove(bullet);
                 bullet.geometry.dispose();
@@ -1233,7 +1275,9 @@ function animate() {
         const distance = 20 + Math.random() * 10;
         const x = Math.cos(angle) * distance;
         const z = Math.sin(angle) * distance;
-        gameState.enemies.push(new Enemy(x, z));
+        // Randomly spawn pink or green
+        const isPink = Math.random() < 0.5;
+        gameState.enemies.push(new Enemy(x, z, isPink));
     }
 
     // Render
