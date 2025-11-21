@@ -1205,8 +1205,8 @@ function animate() {
     // Movement
     const moveDirection = new THREE.Vector3();
 
-    if (gameState.keys['KeyW']) moveDirection.z -= 1;
-    if (gameState.keys['KeyS']) moveDirection.z += 1;
+    if (gameState.keys['KeyW']) moveDirection.z += 1;
+    if (gameState.keys['KeyS']) moveDirection.z -= 1;
     if (gameState.keys['KeyA']) moveDirection.x -= 1;
     if (gameState.keys['KeyD']) moveDirection.x += 1;
 
