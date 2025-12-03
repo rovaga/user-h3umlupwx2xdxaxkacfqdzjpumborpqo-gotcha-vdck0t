@@ -157,7 +157,7 @@ platforms.push({
     }
 });
 
-// Player
+// Player (hidden in first person view)
 const playerGeometry = new THREE.CapsuleGeometry(0.5, 1.5, 8, 16);
 const playerMaterial = new THREE.MeshStandardMaterial({ 
     color: PLAYER_COLOR,
@@ -166,17 +166,18 @@ const playerMaterial = new THREE.MeshStandardMaterial({
 });
 const player = new THREE.Mesh(playerGeometry, playerMaterial);
 player.castShadow = true;
+player.visible = false; // Hide player mesh in first person view
 scene.add(player);
 
-// Player weapon
+// Player weapon (visible in first person)
 const weaponGroup = new THREE.Group();
 const weaponGeometry = new THREE.CylinderGeometry(0.1, 0.15, 1, 8);
 const weaponMaterial = new THREE.MeshStandardMaterial({ color: 0x333333 });
 const weapon = new THREE.Mesh(weaponGeometry, weaponMaterial);
 weapon.rotation.x = Math.PI / 2;
-weapon.position.set(0.6, 0.3, 0);
+weapon.position.set(0.3, -0.3, -0.5); // Position weapon in front of camera
 weaponGroup.add(weapon);
-player.add(weaponGroup);
+camera.add(weaponGroup); // Attach weapon to camera for first person view
 
 // Ground marker to show where shots will land
 const markerGeometry = new THREE.RingGeometry(0.3, 0.5, 16);
@@ -218,8 +219,9 @@ function shootPaint() {
     });
     const projectile = new THREE.Mesh(projectileGeometry, projectileMaterial);
     
-    const startPos = player.position.clone();
-    startPos.y += 1;
+    // Fire from camera position (first person)
+    const startPos = camera.position.clone();
+    startPos.add(direction.clone().multiplyScalar(0.3)); // Slightly in front of camera
     projectile.position.copy(startPos);
     
     const velocity = direction.clone().multiplyScalar(0.8);
@@ -663,17 +665,23 @@ function checkCollisions() {
     }
 }
 
-// Update camera position
+// Update camera position (first person)
 function updateCamera() {
-    const cameraOffset = new THREE.Vector3();
-    const distance = gameState.camera.distance;
-
-    cameraOffset.x = Math.sin(gameState.camera.rotationY) * Math.cos(gameState.camera.rotationX) * distance;
-    cameraOffset.y = Math.sin(gameState.camera.rotationX) * distance + gameState.camera.height;
-    cameraOffset.z = Math.cos(gameState.camera.rotationY) * Math.cos(gameState.camera.rotationX) * distance;
-
-    camera.position.copy(gameState.player.position).add(cameraOffset);
-    camera.lookAt(gameState.player.position);
+    // Position camera at player's head level (first person)
+    const eyeHeight = 1.5; // Height of player's eyes
+    camera.position.copy(gameState.player.position);
+    camera.position.y += eyeHeight;
+    
+    // Calculate look direction based on camera rotation
+    const direction = new THREE.Vector3();
+    direction.x = Math.sin(gameState.camera.rotationY) * Math.cos(gameState.camera.rotationX);
+    direction.y = Math.sin(gameState.camera.rotationX);
+    direction.z = Math.cos(gameState.camera.rotationY) * Math.cos(gameState.camera.rotationX);
+    direction.normalize();
+    
+    // Look in the direction the camera is facing
+    const lookAtPoint = camera.position.clone().add(direction);
+    camera.lookAt(lookAtPoint);
     
     // Update ground marker position
     if (gameState.gameStarted && (gameState.pointerLocked || isMobile)) {
@@ -837,9 +845,9 @@ function animate() {
         gameState.player.velocity.set(0, 0, 0);
     }
 
-    // Update player mesh
+    // Update player mesh (position only, rotation handled by camera)
     player.position.copy(gameState.player.position);
-    player.rotation.y = gameState.player.rotation;
+    // Don't rotate player mesh in first person - camera handles rotation
 
     // Update enemies
     gameState.enemies.forEach(enemy => enemy.update(delta));
