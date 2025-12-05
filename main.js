@@ -31,7 +31,7 @@ const gameState = {
 
 // Player colors
 const PLAYER_COLOR = 0xff6b9d; // Pink
-const ENEMY_COLOR = 0x4ecdc4; // Cyan
+const ENEMY_COLOR = 0x32cd32; // Lime Green
 
 // Scene setup
 const scene = new THREE.Scene();
