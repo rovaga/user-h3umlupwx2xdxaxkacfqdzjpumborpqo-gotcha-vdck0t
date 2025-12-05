@@ -157,94 +157,163 @@ platforms.push({
 const wallHeight = 5;
 const wallThickness = 1;
 const wallColor = 0x4a4a5a;
-const wallMaterial = new THREE.MeshStandardMaterial({ 
-    color: wallColor,
-    roughness: 0.8,
-    metalness: 0.2
-});
+const wallSegments = 100; // Resolution for wall paint textures
+
+// Helper function to create paintable wall texture
+function createWallPaintTexture(width, height) {
+    const textureData = new Uint8Array(width * height * 4);
+    for (let i = 0; i < textureData.length; i += 4) {
+        textureData[i] = (wallColor >> 16) & 0xff;     // R
+        textureData[i + 1] = (wallColor >> 8) & 0xff;   // G
+        textureData[i + 2] = wallColor & 0xff;          // B
+        textureData[i + 3] = 255;                        // A
+    }
+    const texture = new THREE.DataTexture(
+        textureData,
+        width,
+        height,
+        THREE.RGBAFormat
+    );
+    texture.needsUpdate = true;
+    return texture;
+}
+
+// Helper function to create paintable wall material
+function createWallMaterial(texture) {
+    return new THREE.MeshStandardMaterial({ 
+        map: texture,
+        roughness: 0.8,
+        metalness: 0.2
+    });
+}
+
+// Store walls and their paint data
+const walls = [];
+
+// Helper function to create a paintable wall
+function createPaintableWall(geometry, position, bounds, name) {
+    // Calculate texture dimensions based on wall orientation
+    let textureWidth, textureHeight;
+    const scaleFactor = 10; // Pixels per unit
+    
+    if (name === 'north' || name === 'south') {
+        // Horizontal walls: width is along X-axis
+        textureWidth = Math.floor((bounds.maxX - bounds.minX) * scaleFactor);
+        textureHeight = Math.floor(wallHeight * scaleFactor);
+    } else {
+        // Vertical walls: width is along Z-axis
+        textureWidth = Math.floor((bounds.maxZ - bounds.minZ) * scaleFactor);
+        textureHeight = Math.floor(wallHeight * scaleFactor);
+    }
+    
+    const paintTexture = createWallPaintTexture(textureWidth, textureHeight);
+    const material = createWallMaterial(paintTexture);
+    const wall = new THREE.Mesh(geometry, material);
+    wall.position.copy(position);
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    
+    // Store wall data for painting
+    const wallData = {
+        mesh: wall,
+        bounds: bounds,
+        texture: paintTexture,
+        textureWidth: textureWidth,
+        textureHeight: textureHeight,
+        paintData: new Array(textureWidth * textureHeight).fill(0),
+        name: name
+    };
+    walls.push(wallData);
+    
+    return wall;
+}
 
 // North wall (positive Z)
-const northWall = new THREE.Mesh(
-    new THREE.BoxGeometry(groundSize + wallThickness * 2, wallHeight, wallThickness),
-    wallMaterial
+const northWallGeometry = new THREE.BoxGeometry(groundSize + wallThickness * 2, wallHeight, wallThickness);
+const northWallBounds = {
+    minX: -groundSize / 2 - wallThickness,
+    maxX: groundSize / 2 + wallThickness,
+    minY: 0,
+    maxY: wallHeight,
+    minZ: groundSize / 2,
+    maxZ: groundSize / 2 + wallThickness
+};
+const northWall = createPaintableWall(
+    northWallGeometry,
+    new THREE.Vector3(0, wallHeight / 2, groundSize / 2 + wallThickness / 2),
+    northWallBounds,
+    'north'
 );
-northWall.position.set(0, wallHeight / 2, groundSize / 2 + wallThickness / 2);
-northWall.castShadow = true;
-northWall.receiveShadow = true;
 scene.add(northWall);
 platforms.push({
     mesh: northWall,
-    bounds: {
-        minX: -groundSize / 2 - wallThickness,
-        maxX: groundSize / 2 + wallThickness,
-        minY: 0,
-        maxY: wallHeight,
-        minZ: groundSize / 2,
-        maxZ: groundSize / 2 + wallThickness
-    }
+    bounds: northWallBounds
 });
 
 // South wall (negative Z)
-const southWall = new THREE.Mesh(
-    new THREE.BoxGeometry(groundSize + wallThickness * 2, wallHeight, wallThickness),
-    wallMaterial
+const southWallGeometry = new THREE.BoxGeometry(groundSize + wallThickness * 2, wallHeight, wallThickness);
+const southWallBounds = {
+    minX: -groundSize / 2 - wallThickness,
+    maxX: groundSize / 2 + wallThickness,
+    minY: 0,
+    maxY: wallHeight,
+    minZ: -groundSize / 2 - wallThickness,
+    maxZ: -groundSize / 2
+};
+const southWall = createPaintableWall(
+    southWallGeometry,
+    new THREE.Vector3(0, wallHeight / 2, -groundSize / 2 - wallThickness / 2),
+    southWallBounds,
+    'south'
 );
-southWall.position.set(0, wallHeight / 2, -groundSize / 2 - wallThickness / 2);
-southWall.castShadow = true;
-southWall.receiveShadow = true;
 scene.add(southWall);
 platforms.push({
     mesh: southWall,
-    bounds: {
-        minX: -groundSize / 2 - wallThickness,
-        maxX: groundSize / 2 + wallThickness,
-        minY: 0,
-        maxY: wallHeight,
-        minZ: -groundSize / 2 - wallThickness,
-        maxZ: -groundSize / 2
-    }
+    bounds: southWallBounds
 });
 
 // East wall (positive X)
-const eastWall = new THREE.Mesh(
-    new THREE.BoxGeometry(wallThickness, wallHeight, groundSize),
-    wallMaterial
+const eastWallGeometry = new THREE.BoxGeometry(wallThickness, wallHeight, groundSize);
+const eastWallBounds = {
+    minX: groundSize / 2,
+    maxX: groundSize / 2 + wallThickness,
+    minY: 0,
+    maxY: wallHeight,
+    minZ: -groundSize / 2,
+    maxZ: groundSize / 2
+};
+const eastWall = createPaintableWall(
+    eastWallGeometry,
+    new THREE.Vector3(groundSize / 2 + wallThickness / 2, wallHeight / 2, 0),
+    eastWallBounds,
+    'east'
 );
-eastWall.position.set(groundSize / 2 + wallThickness / 2, wallHeight / 2, 0);
-eastWall.castShadow = true;
-eastWall.receiveShadow = true;
 scene.add(eastWall);
 platforms.push({
     mesh: eastWall,
-    bounds: {
-        minX: groundSize / 2,
-        maxX: groundSize / 2 + wallThickness,
-        minY: 0,
-        maxY: wallHeight,
-        minZ: -groundSize / 2,
-        maxZ: groundSize / 2
-    }
+    bounds: eastWallBounds
 });
 
 // West wall (negative X)
-const westWall = new THREE.Mesh(
-    new THREE.BoxGeometry(wallThickness, wallHeight, groundSize),
-    wallMaterial
+const westWallGeometry = new THREE.BoxGeometry(wallThickness, wallHeight, groundSize);
+const westWallBounds = {
+    minX: -groundSize / 2 - wallThickness,
+    maxX: -groundSize / 2,
+    minY: 0,
+    maxY: wallHeight,
+    minZ: -groundSize / 2,
+    maxZ: groundSize / 2
+};
+const westWall = createPaintableWall(
+    westWallGeometry,
+    new THREE.Vector3(-groundSize / 2 - wallThickness / 2, wallHeight / 2, 0),
+    westWallBounds,
+    'west'
 );
-westWall.position.set(-groundSize / 2 - wallThickness / 2, wallHeight / 2, 0);
-westWall.castShadow = true;
-westWall.receiveShadow = true;
 scene.add(westWall);
 platforms.push({
     mesh: westWall,
-    bounds: {
-        minX: -groundSize / 2 - wallThickness,
-        maxX: -groundSize / 2,
-        minY: 0,
-        maxY: wallHeight,
-        minZ: -groundSize / 2,
-        maxZ: groundSize / 2
-    }
+    bounds: westWallBounds
 });
 
 // Player
@@ -509,6 +578,61 @@ function updatePaintCoverage(position, owner) {
     updateUI();
 }
 
+// Paint a wall at the given hit point
+function paintWall(hitPoint, wallData, owner) {
+    const bounds = wallData.bounds;
+    const color = owner === 'player' ? PLAYER_COLOR : ENEMY_COLOR;
+    
+    // Determine which wall face was hit and calculate UV coordinates
+    let u, v;
+    const wallName = wallData.name;
+    
+    if (wallName === 'north' || wallName === 'south') {
+        // Horizontal walls (X-axis is width, Y-axis is height)
+        u = (hitPoint.x - bounds.minX) / (bounds.maxX - bounds.minX);
+        v = (hitPoint.y - bounds.minY) / (bounds.maxY - bounds.minY);
+    } else {
+        // Vertical walls (Z-axis is width, Y-axis is height)
+        u = (hitPoint.z - bounds.minZ) / (bounds.maxZ - bounds.minZ);
+        v = (hitPoint.y - bounds.minY) / (bounds.maxY - bounds.minY);
+    }
+    
+    // Clamp to valid range
+    u = Math.max(0, Math.min(1, u));
+    v = Math.max(0, Math.min(1, v));
+    
+    // Convert to texture coordinates
+    const texX = Math.floor(u * wallData.textureWidth);
+    const texY = Math.floor(v * wallData.textureHeight);
+    
+    // Paint a circular area around the hit point
+    const radius = 8;
+    for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+            const x = texX + dx;
+            const y = texY + dy;
+            if (x >= 0 && x < wallData.textureWidth && y >= 0 && y < wallData.textureHeight) {
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                if (dist <= radius) {
+                    const index = y * wallData.textureWidth + x;
+                    const pixelIndex = index * 4;
+                    
+                    // Update paint data
+                    wallData.paintData[index] = owner === 'player' ? 1 : 2;
+                    
+                    // Update texture
+                    wallData.texture.image.data[pixelIndex] = (color >> 16) & 0xff;
+                    wallData.texture.image.data[pixelIndex + 1] = (color >> 8) & 0xff;
+                    wallData.texture.image.data[pixelIndex + 2] = color & 0xff;
+                    wallData.texture.image.data[pixelIndex + 3] = 255;
+                }
+            }
+        }
+    }
+    
+    wallData.texture.needsUpdate = true;
+}
+
 // Input handling
 window.addEventListener('keydown', (e) => {
     gameState.keys[e.code] = true;
@@ -614,9 +738,14 @@ function updateCamera() {
 
 // Update projectiles
 function updateProjectiles(delta) {
+    const wallRaycaster = new THREE.Raycaster();
+    
     for (let i = gameState.paintProjectiles.length - 1; i >= 0; i--) {
         const projectile = gameState.paintProjectiles[i];
         const data = projectile.userData;
+        
+        // Store previous position for collision detection
+        const prevPosition = projectile.position.clone();
         
         // Update position
         projectile.position.add(data.velocity.clone().multiplyScalar(delta * 60));
@@ -626,6 +755,48 @@ function updateProjectiles(delta) {
         if (data.lifetime <= 0) {
             scene.remove(projectile);
             gameState.paintProjectiles.splice(i, 1);
+            continue;
+        }
+        
+        // Check collision with walls using bounding box and raycasting
+        let wallHit = false;
+        const projectileRadius = 0.15;
+        
+        for (const wallData of walls) {
+            const bounds = wallData.bounds;
+            
+            // Check if projectile is within wall bounds (with some tolerance)
+            if (projectile.position.x + projectileRadius > bounds.minX &&
+                projectile.position.x - projectileRadius < bounds.maxX &&
+                projectile.position.y + projectileRadius > bounds.minY &&
+                projectile.position.y - projectileRadius < bounds.maxY &&
+                projectile.position.z + projectileRadius > bounds.minZ &&
+                projectile.position.z - projectileRadius < bounds.maxZ) {
+                
+                // Use raycasting to find exact hit point
+                const direction = new THREE.Vector3().subVectors(projectile.position, prevPosition).normalize();
+                wallRaycaster.set(prevPosition, direction);
+                const intersects = wallRaycaster.intersectObject(wallData.mesh);
+                
+                if (intersects.length > 0) {
+                    const hitPoint = intersects[0].point;
+                    paintWall(hitPoint, wallData, data.owner);
+                    scene.remove(projectile);
+                    gameState.paintProjectiles.splice(i, 1);
+                    wallHit = true;
+                    break;
+                } else {
+                    // Fallback: use projectile position as hit point
+                    paintWall(projectile.position, wallData, data.owner);
+                    scene.remove(projectile);
+                    gameState.paintProjectiles.splice(i, 1);
+                    wallHit = true;
+                    break;
+                }
+            }
+        }
+        
+        if (wallHit) {
             continue;
         }
         
