@@ -157,6 +157,23 @@ platforms.push({
     }
 });
 
+// Create walls around the platform to prevent falling off
+const wallHeight = 5;
+const wallThickness = 1;
+const wallColor = 0x4a4a5a;
+
+// North wall (positive Z)
+createPlatform(0, wallHeight / 2, groundSize / 2, groundSize, wallHeight, wallThickness, wallColor);
+
+// South wall (negative Z)
+createPlatform(0, wallHeight / 2, -groundSize / 2, groundSize, wallHeight, wallThickness, wallColor);
+
+// East wall (positive X)
+createPlatform(groundSize / 2, wallHeight / 2, 0, wallThickness, wallHeight, groundSize, wallColor);
+
+// West wall (negative X)
+createPlatform(-groundSize / 2, wallHeight / 2, 0, wallThickness, wallHeight, groundSize, wallColor);
+
 // Player
 const playerGeometry = new THREE.CapsuleGeometry(0.5, 1.5, 8, 16);
 const playerMaterial = new THREE.MeshStandardMaterial({ 
@@ -641,23 +658,56 @@ if (jumpButton) {
 // Collision detection
 function checkCollisions() {
     gameState.player.onGround = false;
+    const playerRadius = 0.5;
+    const playerBottom = gameState.player.position.y - 1;
+    const playerTop = gameState.player.position.y + 1;
 
     for (const platform of platforms) {
-        const playerBottom = gameState.player.position.y - 1;
-        const playerTop = gameState.player.position.y + 1;
-        const playerRadius = 0.5;
-
+        // Check if player is within platform bounds horizontally
         if (gameState.player.position.x + playerRadius > platform.bounds.minX &&
             gameState.player.position.x - playerRadius < platform.bounds.maxX &&
             gameState.player.position.z + playerRadius > platform.bounds.minZ &&
             gameState.player.position.z - playerRadius < platform.bounds.maxZ) {
 
+            // Check vertical collision (standing on platform)
             if (playerBottom <= platform.bounds.maxY &&
                 playerBottom >= platform.bounds.minY &&
                 gameState.player.velocity.y <= 0) {
                 gameState.player.position.y = platform.bounds.maxY + 1;
                 gameState.player.velocity.y = 0;
                 gameState.player.onGround = true;
+            }
+            
+            // Check horizontal collision with walls (prevent moving through)
+            // Only check if this is a wall (tall platform) and player is at similar height
+            if (platform.bounds.maxY > 2 && 
+                gameState.player.position.y >= platform.bounds.minY - 0.5 &&
+                gameState.player.position.y <= platform.bounds.maxY + 1) {
+                
+                // Push player back if they're inside a wall
+                if (gameState.player.position.x + playerRadius > platform.bounds.minX &&
+                    gameState.player.position.x - playerRadius < platform.bounds.maxX &&
+                    gameState.player.position.z + playerRadius > platform.bounds.minZ &&
+                    gameState.player.position.z - playerRadius < platform.bounds.maxZ) {
+                    
+                    // Determine which side of the wall the player is closest to
+                    const distToMinX = Math.abs(gameState.player.position.x - platform.bounds.minX);
+                    const distToMaxX = Math.abs(gameState.player.position.x - platform.bounds.maxX);
+                    const distToMinZ = Math.abs(gameState.player.position.z - platform.bounds.minZ);
+                    const distToMaxZ = Math.abs(gameState.player.position.z - platform.bounds.maxZ);
+                    
+                    const minDist = Math.min(distToMinX, distToMaxX, distToMinZ, distToMaxZ);
+                    
+                    if (minDist === distToMinX) {
+                        gameState.player.position.x = platform.bounds.minX - playerRadius;
+                    } else if (minDist === distToMaxX) {
+                        gameState.player.position.x = platform.bounds.maxX + playerRadius;
+                    } else if (minDist === distToMinZ) {
+                        gameState.player.position.z = platform.bounds.minZ - playerRadius;
+                    } else if (minDist === distToMaxZ) {
+                        gameState.player.position.z = platform.bounds.maxZ + playerRadius;
+                    }
+                }
             }
         }
     }
@@ -821,6 +871,14 @@ function animate() {
         worldMoveDirection.normalize();
         gameState.player.position.x += worldMoveDirection.x * gameState.player.speed;
         gameState.player.position.z += worldMoveDirection.z * gameState.player.speed;
+        
+        // Keep player within bounds (with small margin for wall collision)
+        const playerRadius = 0.5;
+        const margin = 0.1;
+        const boundary = groundSize / 2 - playerRadius - margin;
+        gameState.player.position.x = Math.max(-boundary, Math.min(boundary, gameState.player.position.x));
+        gameState.player.position.z = Math.max(-boundary, Math.min(boundary, gameState.player.position.z));
+        
         gameState.player.rotation = Math.atan2(worldMoveDirection.x, worldMoveDirection.z);
     }
 
