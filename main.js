@@ -153,6 +153,100 @@ platforms.push({
     }
 });
 
+// Create boundary walls to prevent falling off the map
+const wallHeight = 5;
+const wallThickness = 1;
+const wallColor = 0x4a4a5a;
+const wallMaterial = new THREE.MeshStandardMaterial({ 
+    color: wallColor,
+    roughness: 0.8,
+    metalness: 0.2
+});
+
+// North wall (positive Z)
+const northWall = new THREE.Mesh(
+    new THREE.BoxGeometry(groundSize + wallThickness * 2, wallHeight, wallThickness),
+    wallMaterial
+);
+northWall.position.set(0, wallHeight / 2, groundSize / 2 + wallThickness / 2);
+northWall.castShadow = true;
+northWall.receiveShadow = true;
+scene.add(northWall);
+platforms.push({
+    mesh: northWall,
+    bounds: {
+        minX: -groundSize / 2 - wallThickness,
+        maxX: groundSize / 2 + wallThickness,
+        minY: 0,
+        maxY: wallHeight,
+        minZ: groundSize / 2,
+        maxZ: groundSize / 2 + wallThickness
+    }
+});
+
+// South wall (negative Z)
+const southWall = new THREE.Mesh(
+    new THREE.BoxGeometry(groundSize + wallThickness * 2, wallHeight, wallThickness),
+    wallMaterial
+);
+southWall.position.set(0, wallHeight / 2, -groundSize / 2 - wallThickness / 2);
+southWall.castShadow = true;
+southWall.receiveShadow = true;
+scene.add(southWall);
+platforms.push({
+    mesh: southWall,
+    bounds: {
+        minX: -groundSize / 2 - wallThickness,
+        maxX: groundSize / 2 + wallThickness,
+        minY: 0,
+        maxY: wallHeight,
+        minZ: -groundSize / 2 - wallThickness,
+        maxZ: -groundSize / 2
+    }
+});
+
+// East wall (positive X)
+const eastWall = new THREE.Mesh(
+    new THREE.BoxGeometry(wallThickness, wallHeight, groundSize),
+    wallMaterial
+);
+eastWall.position.set(groundSize / 2 + wallThickness / 2, wallHeight / 2, 0);
+eastWall.castShadow = true;
+eastWall.receiveShadow = true;
+scene.add(eastWall);
+platforms.push({
+    mesh: eastWall,
+    bounds: {
+        minX: groundSize / 2,
+        maxX: groundSize / 2 + wallThickness,
+        minY: 0,
+        maxY: wallHeight,
+        minZ: -groundSize / 2,
+        maxZ: groundSize / 2
+    }
+});
+
+// West wall (negative X)
+const westWall = new THREE.Mesh(
+    new THREE.BoxGeometry(wallThickness, wallHeight, groundSize),
+    wallMaterial
+);
+westWall.position.set(-groundSize / 2 - wallThickness / 2, wallHeight / 2, 0);
+westWall.castShadow = true;
+westWall.receiveShadow = true;
+scene.add(westWall);
+platforms.push({
+    mesh: westWall,
+    bounds: {
+        minX: -groundSize / 2 - wallThickness,
+        maxX: -groundSize / 2,
+        minY: 0,
+        maxY: wallHeight,
+        minZ: -groundSize / 2,
+        maxZ: groundSize / 2
+    }
+});
+
 // Player
 const playerGeometry = new THREE.CapsuleGeometry(0.5, 1.5, 8, 16);
 const playerMaterial = new THREE.MeshStandardMaterial({ 
@@ -273,10 +367,17 @@ class Enemy {
         this.position.x += this.targetDirection.x * this.speed;
         this.position.z += this.targetDirection.z * this.speed;
         
-        // Keep within bounds
-        const bounds = 40;
-        if (Math.abs(this.position.x) > bounds) this.targetDirection.x *= -1;
-        if (Math.abs(this.position.z) > bounds) this.targetDirection.z *= -1;
+        // Keep within bounds (accounting for enemy radius)
+        const enemyRadius = 0.5;
+        const bounds = groundSize / 2 - enemyRadius;
+        if (Math.abs(this.position.x) > bounds) {
+            this.targetDirection.x *= -1;
+            this.position.x = THREE.MathUtils.clamp(this.position.x, -bounds, bounds);
+        }
+        if (Math.abs(this.position.z) > bounds) {
+            this.targetDirection.z *= -1;
+            this.position.z = THREE.MathUtils.clamp(this.position.z, -bounds, bounds);
+        }
         
         this.rotation = Math.atan2(this.targetDirection.x, this.targetDirection.z);
         this.mesh.position.copy(this.position);
@@ -636,6 +737,12 @@ function animate() {
         gameState.player.position.z += worldMoveDirection.z * gameState.player.speed;
         gameState.player.rotation = Math.atan2(worldMoveDirection.x, worldMoveDirection.z);
     }
+
+    // Keep player within map boundaries (accounting for player radius)
+    const playerRadius = 0.5;
+    const mapBoundary = groundSize / 2 - playerRadius;
+    gameState.player.position.x = THREE.MathUtils.clamp(gameState.player.position.x, -mapBoundary, mapBoundary);
+    gameState.player.position.z = THREE.MathUtils.clamp(gameState.player.position.z, -mapBoundary, mapBoundary);
 
     // Gravity
     gameState.player.velocity.y += gameState.gravity;
